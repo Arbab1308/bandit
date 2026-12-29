@@ -39,6 +39,8 @@ medium severity error for those lower than the higher threshold.
     CWE information added
 
 """
+import ast
+
 import bandit
 from bandit.core import issue
 from bandit.core import test_properties as test
@@ -85,6 +87,15 @@ def _classify_key_size(config, key_type, key_size):
                 text="%s key sizes below %d bits are considered breakable. "
                 % (key_type, size),
             )
+
+
+def _instantiated_curve(node, position):
+    """Class name of a curve passed as an instance, e.g. ``ec.SECP192R1()``."""
+    args = [k.value for k in node.keywords if k.arg == "curve"]
+    args += node.args[position : position + 1]
+    for arg in args:
+        if isinstance(arg, ast.Call):
+            return getattr(arg.func, "attr", getattr(arg.func, "id", None))
 
 
 def _weak_crypto_key_size_cryptography_io(context, config):
@@ -135,6 +146,8 @@ def _weak_crypto_key_size_cryptography_io(context, config):
             len(context.call_args) > arg_position[key_type]
             and context.call_args[arg_position[key_type]]
         )
+        if not curve:
+            curve = _instantiated_curve(context.node, arg_position[key_type])
         key_size = curve_key_sizes[curve] if curve in curve_key_sizes else 224
         return _classify_key_size(config, key_type, key_size)
 
